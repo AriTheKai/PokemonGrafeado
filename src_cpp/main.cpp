@@ -1,25 +1,23 @@
-// main.cpp - Programa principal adaptado a los datasets JSON.
-#include <algorithm>
+// main.cpp - Programa principal. Un modo de ejecucion por experimento.
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <iomanip>
 #include <iostream>
-#include <map>
-#include <sstream>
-#include <string>
-#include <vector>
+#include <set>
+#include <unordered_map>
 #include "algoritmos.hpp"
 
 using Reloj = std::chrono::steady_clock;
-static volatile double sumidero = 0;
+static volatile double sumidero = 0;  // evita que el compilador elimine las llamadas que se cronometran
 
 struct Opciones {
     std::string modo, datos = "datos_json", origen, destino;
-    unsigned mask = ~0u;
+    unsigned mask = ~0u;       // por defecto no se filtra por habilidades de aristas (el dataset actual no las usa)
     bool maskDada = false;
-    int rep = 200;
-    int maxExacto = 12;
+    bool estricto = false;     // Pokemon pedidos que no estan en ningun nodo => legendario bloqueado
+    int rep = 200;             // repeticiones para medir tiempos
+    int maxExacto = 12;        // maximo de objetivos para la busqueda exhaustiva con poda
 };
 
 static std::string fmt(double d) { std::ostringstream s; s << d; return s.str(); }
@@ -29,22 +27,23 @@ static void uso() {
 R"(Uso: grafos <modo> [opciones]
 
 Modos:
-  resumen       Tamano del grafo, tipos de rutas, componentes, apariciones y legendarios.
-  caminos       BFS y Dijkstra (lista y matriz). Necesita --origen. Con --destino muestra el camino.
-  componentes   Componentes conexas.
-  criticos      Puntos de articulacion (Tarjan).
-  estados       Dijkstra sobre estados (nodo, habilidades). Necesita --origen; --mask = habilidades iniciales.
-  orden         Orden topologico (Kahn y DFS) de dependencias entre legendarios, y deteccion de ciclos.
-  viajante      Floyd + orden de captura: busqueda exacta frente a heuristica. Necesita --origen.
+  ◓ resumen       Tamño del grafo, tipos de nodo, componentes, requisitos detectados.
+  ◓ caminos       BFS y Dijkstra (lista y matriz). Necesita "--origen". Con "--destino" muestra el camino.
+  ◓ componentes   Componentes conexas (sin tener en cuenta el sentido de los arcos).
+  ◓ fuertes       Componentes fuertemente conexas (respeta el sentido de los arcos).
+  ◓ criticos      Puntos de articulacion (Tarjan; el grafo se trata como no dirigido).
+  ◓ estados       Dijkstra sobre (nodo, Pokemon conseguidos): coste real de cada legendario respetando "requiere_en_equipo". Necesita "--origen".
+  ◓ orden         Orden topologico (Kahn y DFS) de las dependencias, y deteccion de ciclos.
+  ◓ viajante      Floyd + orden de captura mas corto: heuristica, busqueda con poda y DP. Necesita "--origen".
 
 Opciones:
   --datos CARPETA   carpeta con Rutas.json, Aristas.json, Apariciones.json y Legendarios.json (por defecto: datos_json)
-  --origen NOMBRE   nodo de partida (id o nombre)
-  --destino NOMBRE  nodo destino (modo caminos)
-  --mask N          habilidades como numero (bits). Por defecto: caminos/criticos/viajante usan todas
-                    y estados empieza con 0.
+  --origen ID       nodo de partida (id o nombre)
+  --destino ID      nodo destino (modo caminos)
+  --estricto        los Pokemon pedidos que no estan en ningun nodo (Castform, Reshiram) NO se dan por conseguidos: los legendarios que dependen de ellos quedan bloqueados.
+  --mask N          habilidades (bits) para filtrar aristas con "requisito"; estados empieza con N (por defecto 0)
   --rep N           repeticiones para medir tiempos (por defecto 200)
-  --max-exacto N    maximo de objetivos para la busqueda exacta (por defecto 12)
+  --max-exacto N    maximo de objetivos para la busqueda con poda (por defecto 12)
 )";
 }
 
@@ -56,51 +55,61 @@ static int nodoObligatorio(const Grafo& g, const std::string& nombre, const char
 }
 
 template <class F>
-static double medirMs(int rep, F f) {
+static double medirMs(int rep, F f) {  // tiempo medio en milisegundos
     auto t0 = Reloj::now();
     for (int i = 0; i < rep; i++) f();
     return std::chrono::duration<double, std::milli>(Reloj::now() - t0).count() / rep;
 }
 
+static std::string etiqueta(const Grafo& g, int v) { return g.nombre[v] + " [" + g.idNodo[v] + "]"; }
+
 static void imprimirCamino(const Grafo& g, const std::vector<int>& p) {
-    for (size_t i = 0; i < p.size(); i++) std::cout << (i ? " -> " : "") << g.nombre[p[i]] << " (" << g.idNodo[p[i]] << ")";
+    for (size_t i = 0; i < p.size(); i++) std::cout << (i ? " -> " : "") << g.nombre[p[i]];
     std::cout << "\n";
 }
 
 static void imprimirCondiciones(const Legendario& leg) {
-    if (!leg.requiereCapturados.empty()) {
-        std::cout << " [req_capturados: ";
-        for (size_t i = 0; i < leg.requiereCapturados.size(); i++) std::cout << (i ? ", " : "") << leg.requiereCapturados[i];
+    auto lista = [](const char* tit, const std::vector<std::string>& v) {
+        std::cout << " [" << tit << ": ";
+        for (size_t i = 0; i < v.size(); i++) std::cout << (i ? ", " : "") << v[i];
         std::cout << "]";
-    }
-    if (!leg.requiereEnEquipo.empty()) {
-        std::cout << " [req_equipo: ";
-        for (size_t i = 0; i < leg.requiereEnEquipo.size(); i++) std::cout << (i ? ", " : "") << leg.requiereEnEquipo[i];
-        std::cout << "]";
-    }
-    if (!leg.condicionEquipo.empty()) {
-        std::cout << " [cond_equipo: " << leg.condicionEquipo << "]";
-    }
-    if (leg.viaIntercambio) {
-        std::cout << " [via_intercambio: true]";
-    }
+    };
+    if (!leg.requiereCapturados.empty()) lista("req_capturados", leg.requiereCapturados);
+    if (!leg.requiereEnEquipo.empty()) lista("req_equipo", leg.requiereEnEquipo);
+    if (!leg.condicionEquipo.empty()) std::cout << " [cond_equipo: " << leg.condicionEquipo << " (no modelable)]";
+    if (leg.viaIntercambio) std::cout << " [via_intercambio]";
 }
 
-static void modoResumen(const Grafo& g, const Opciones& o, const std::vector<Legendario>& legs) {
+//modos
+static void modoResumen(const Grafo& g, const Opciones& o, const std::vector<Legendario>& legs, const InfoRequisitos& info) {
     std::map<std::string, int> tipos;
     for (const auto& t : g.tipo) tipos[t.empty() ? "(sin tipo)" : t]++;
-    std::vector<int> comp;
-    int nc = componentes(g, ~0u, comp);
+    std::vector<int> comp, fu;
+    int nc = componentes(simetrizado(g), ~0u, comp);
+    int nf = fuertementeConexas(g, ~0u, fu);
     size_t totalApar = 0;
     for (const auto& ap : g.apariciones) totalApar += ap.size();
-
+    int nleg = 0;
+    for (const auto& l : legs) if (l.clase != "objeto") nleg++;
     std::cout << "Carpeta de datos: " << o.datos << "\n";
-    std::cout << "Nodos: " << g.n << "\nAristas registradas: " << g.aristas() << "\n";
+    std::cout << "Nodos: " << g.n << "\nArcos: " << g.arcos() << "  (aristas logicas: " << g.aristas()
+              << ", arcos de un solo sentido: " << g.unSentido() << ")\n";
     for (auto& kv : tipos) std::cout << "  tipo " << kv.first << ": " << kv.second << "\n";
-    std::cout << "Componentes conexas (ignorando requisitos): " << nc << "\n";
+    std::cout << "Componentes conexas (sin sentidos): " << nc << "\n";
+    std::cout << "Componentes fuertemente conexas (con sentidos): " << nf << "\n";
     std::cout << "Entradas de apariciones registradas: " << totalApar << "\n";
-    std::cout << "Bits de habilidades usados: " << bitsNecesarios(g) << "\n";
-    std::cout << "Legendarios: " << legs.size() << "\n";
+    std::cout << "Legendarios: " << nleg << "\n";
+    std::cout << "\nPokemon pedidos 'en equipo' que se consiguen en el mapa (se convierten en requisitos):\n";
+    if (info.items.empty()) std::cout << "  (ninguno)\n";
+    for (size_t k = 0; k < info.items.size(); k++) {
+        std::cout << "  " << info.items[k] << " (bit " << info.bitItem[k] << ") en:";
+        for (const auto& n : info.nodosItem[k]) std::cout << " " << n;
+        std::cout << "\n";
+    }
+    for (const auto& x : info.sinSitio)
+        std::cout << "AVISO: '" << x << "' se pide 'en equipo' pero no aparece en ningun nodo de Apariciones.json. "
+                  << (o.estricto ? "Con --estricto los legendarios que lo necesitan quedan bloqueados." : "Se asume que ya se tiene al empezar (usa --estricto para no asumirlo).") << "\n";
+    for (const auto& c : info.condiciones) std::cout << "AVISO: condicion no modelable con el mapa: " << c << "\n";
 }
 
 static void modoCaminos(const Grafo& g, const Opciones& o) {
@@ -113,11 +122,11 @@ static void modoCaminos(const Grafo& g, const Opciones& o) {
     bool igual = true;
     for (int v = 0; v < g.n; v++) if (std::abs(dl.dist[v] - dm.dist[v]) > 1e-9) igual = false;
 
-    std::cout << "Origen: " << g.nombre[s] << " (" << g.idNodo[s] << ")  (mascara de habilidades: " << o.mask << ")\n";
+    std::cout << "Origen: " << etiqueta(g, s) << "  (mascara de habilidades: " << o.mask << ")\n";
     std::cout << "Dijkstra con lista y con matriz dan las mismas distancias: " << (igual ? "si" : "NO (revisar)") << "\n\n";
     if (!o.destino.empty()) {
         int t = nodoObligatorio(g, o.destino, "--destino");
-        std::cout << "Destino: " << g.nombre[t] << " (" << g.idNodo[t] << ")\n";
+        std::cout << "Destino: " << etiqueta(g, t) << "\n";
         if (dist[t] < 0) { std::cout << "No es alcanzable con esas habilidades.\n"; }
         else {
             std::cout << "BFS (saltos): " << dist[t] << "\n  camino: "; imprimirCamino(g, reconstruir(prev, s, t));
@@ -125,12 +134,10 @@ static void modoCaminos(const Grafo& g, const Opciones& o) {
         }
     } else {
         std::cout << std::left << std::setw(34) << "nodo" << std::setw(10) << "saltos" << "coste\n";
-        for (int v = 0; v < g.n; v++) {
-            std::string etiq = g.nombre[v] + " [" + g.idNodo[v] + "]";
-            std::cout << std::left << std::setw(34) << etiq
+        for (int v = 0; v < g.n; v++)
+            std::cout << std::left << std::setw(34) << etiqueta(g, v)
                       << std::setw(10) << (dist[v] < 0 ? std::string("-") : std::to_string(dist[v]))
                       << (dl.dist[v] >= INF ? std::string("inalcanzable") : fmt(dl.dist[v])) << "\n";
-        }
     }
     std::cout << "\nTiempos medios (" << o.rep << " repeticiones, ms):\n";
     std::vector<int> d2, p2;
@@ -141,24 +148,56 @@ static void modoCaminos(const Grafo& g, const Opciones& o) {
 
 static void modoComponentes(const Grafo& g, const Opciones& o) {
     std::vector<int> comp;
-    int nc = componentes(g, o.mask, comp);
-    std::cout << "Componentes conexas: " << nc << "\n";
+    int nc = componentes(simetrizado(g), o.mask, comp);
+    std::cout << "Componentes conexas (sin tener en cuenta el sentido de los arcos): " << nc << "\n";
     for (int c = 0; c < nc; c++) {
-        std::cout << "  #" << c << ": ";
-        bool primero = true; int cnt = 0;
-        for (int v = 0; v < g.n; v++) if (comp[v] == c) { std::cout << (primero ? "" : ", ") << g.nombre[v] << " (" << g.idNodo[v] << ")"; primero = false; cnt++; }
-        std::cout << "  (" << cnt << " nodos)\n";
+        int cnt = 0;
+        std::string lista;
+        for (int v = 0; v < g.n; v++) if (comp[v] == c) { cnt++; if (cnt <= 8) lista += (cnt > 1 ? ", " : "") + g.nombre[v]; }
+        std::cout << "  #" << c << ": " << cnt << " nodos (" << lista << (cnt > 8 ? ", ..." : "") << ")\n";
     }
 }
 
-static void modoCriticos(const Grafo& g, const Opciones& o) {
-    Articulacion a(g, o.mask);
-    std::vector<int> ap;
+static void modoFuertes(const Grafo& g, const Opciones& o) {
+    std::vector<int> comp;
+    int nc = fuertementeConexas(g, o.mask, comp);
+    std::cout << "Componentes fuertemente conexas: " << nc << "\n";
+    for (int c = 0; c < nc; c++) {
+        int cnt = 0;
+        std::string lista;
+        for (int v = 0; v < g.n; v++) if (comp[v] == c) { cnt++; if (cnt <= 8) lista += (cnt > 1 ? ", " : "") + g.nombre[v]; }
+        std::cout << "  #" << c << ": " << cnt << " nodos (" << lista << (cnt > 8 ? ", ..." : "") << ")\n";
+    }
+    std::cout << "Tiempo medio: " << medirMs(o.rep, [&] { std::vector<int> c2; sumidero = sumidero + fuertementeConexas(g, o.mask, c2); }) << " ms\n";
+}
+
+static void modoCriticos(const Grafo& g0, const Opciones& o) {
+    Grafo g = simetrizado(g0);  // el algoritmo esta definido para grafos no dirigidos
     double ms = medirMs(o.rep, [&] { Articulacion x(g, o.mask); sumidero = sumidero + x.calcular().size(); });
-    ap = a.calcular();
-    std::cout << "Puntos de articulacion: " << ap.size() << " (mascara " << o.mask << ")\n";
-    for (int v : ap) std::cout << "  " << g.nombre[v] << " (" << g.idNodo[v] << ")\n";
+    Articulacion a(g, o.mask);
+    std::vector<int> ap = a.calcular();
+    std::cout << "Puntos de articulacion (grafo tratado como no dirigido): " << ap.size() << " (mascara " << o.mask << ")\n";
+    for (int v : ap) std::cout << "  " << etiqueta(g, v) << "\n";
     std::cout << "Tiempo medio: " << ms << " ms\n";
+}
+
+// Mejor estado final para un objetivo: el de menor coste cuya mascara contiene 'need'.
+struct MejorEstado { double coste = INF; long long estado = -1; };
+static MejorEstado mejorEstado(const ResEstados& r, int nodo, unsigned need) {
+    MejorEstado b;
+    unsigned lim = (1u << r.K) - 1;
+    for (unsigned m = 0; m <= lim; m++) {
+        if ((m & need) != need) continue;
+        size_t st = ((size_t)nodo << r.K) | m;
+        if (r.dist[st] < b.coste) { b.coste = r.dist[st]; b.estado = (long long)st; }
+    }
+    return b;
+}
+static std::vector<int> rutaEstados(const ResEstados& r, long long fin) {
+    std::vector<int> ruta;
+    for (long long st = fin; st != -1; st = r.prev[st]) ruta.push_back((int)((size_t)st >> r.K));
+    std::reverse(ruta.begin(), ruta.end());
+    return ruta;
 }
 
 static void modoEstados(const Grafo& g, const Opciones& o, const std::vector<Legendario>& legs) {
@@ -166,27 +205,21 @@ static void modoEstados(const Grafo& g, const Opciones& o, const std::vector<Leg
     unsigned m0 = o.maskDada ? o.mask : 0u;
     ResEstados r = dijkstraEstados(g, s, m0);
     unsigned lim = (1u << r.K) - 1;
-    std::cout << "Origen: " << g.nombre[s] << " (" << g.idNodo[s] << ")  habilidades iniciales: " << m0 << "  (bits usados: " << r.K << ", estados posibles: " << r.dist.size() << ")\n";
-    std::vector<std::pair<std::string, const Legendario*>> objs;
-    for (const auto& l : legs) objs.push_back({l.nombre + " @ " + g.nombre[l.nodo], &l});
-    if (objs.empty() && !o.destino.empty()) { int t = nodoObligatorio(g, o.destino, "--destino"); objs.push_back({g.nombre[t], nullptr}); }
-    if (objs.empty()) for (int v = 0; v < g.n; v++) objs.push_back({g.nombre[v], nullptr});
-    for (const auto& ob : objs) {
-        int nodoObj = ob.second ? ob.second->nodo : g.resolver(ob.first);
-        if (nodoObj < 0) nodoObj = 0;
-        size_t mejor = (size_t)-1; double d = INF;
-        for (unsigned m = 0; m <= lim; m++) { size_t st = ((size_t)nodoObj << r.K) | m; if (r.dist[st] < d) { d = r.dist[st]; mejor = st; } }
-        if (mejor == (size_t)-1) { std::cout << "  " << ob.first << ": INALCANZABLE\n"; continue; }
-        std::vector<std::string> ruta;
-        for (long long st = (long long)mejor; st != -1; st = r.prev[st]) ruta.push_back(g.nombre[(size_t)st >> r.K]);
-        std::reverse(ruta.begin(), ruta.end());
-        std::cout << "  " << ob.first << ": coste " << fmt(d) << "  habilidades finales " << (mejor & lim);
-        if (ob.second) imprimirCondiciones(*ob.second);
-        std::cout << "\n     ruta: ";
-        for (size_t i = 0; i < ruta.size(); i++) std::cout << (i ? " -> " : "") << ruta[i];
+    std::cout << "Origen: " << etiqueta(g, s) << "  habilidades iniciales: " << m0 << "  (bits usados: " << r.K << ", estados posibles: " << r.dist.size() << ")\n";
+    std::cout << "Aplica 'requiere_en_equipo' (Pokemon que se consiguen en el mapa). Las dependencias de captura\n"
+                 "(requiere_capturados) se estudian en los modos 'orden' y 'viajante'.\n\n";
+    for (const auto& l : legs) {
+        if (l.clase == "objeto") continue;
+        std::cout << "\n" << " ☁︎ " << l.nombre << " se encuentra en " << g.nombre[l.nodo];
+        imprimirCondiciones(l);
         std::cout << "\n";
+        if (l.bloqueado) { std::cout << "     BLOQUEADO (--estricto): depende de algo que no esta en el mapa\n"; continue; }
+        MejorEstado b = mejorEstado(r, l.nodo, l.req & lim);
+        if (b.estado < 0 || b.coste >= INF) { std::cout << "     INALCANZABLE con esos requisitos\n"; continue; }
+        std::cout << "     coste " << fmt(b.coste) << "   ruta: ";
+        imprimirCamino(g, rutaEstados(r, b.estado));
     }
-    std::cout << "Tiempo medio: " << medirMs(o.rep, [&] { auto r = dijkstraEstados(g, s, m0); sumidero = sumidero + r.dist[0]; }) << " ms\n";
+    std::cout << "\n" << "Tiempo medio: " << medirMs(o.rep, [&] { auto x = dijkstraEstados(g, s, m0); sumidero = sumidero + x.dist[0]; }) << " ms\n";
 }
 
 static bool ordenValido(const std::vector<int>& orden, const std::vector<std::pair<int, int>>& deps) {
@@ -196,39 +229,42 @@ static bool ordenValido(const std::vector<int>& orden, const std::vector<std::pa
     return true;
 }
 
+static std::string nombreMostrar(const Legendario& l) { return l.clase == "objeto" ? l.nombre + "[recoger]" : l.nombre; }
+
 static void modoOrden(const std::vector<Legendario>& legs, const std::vector<std::pair<int, int>>& deps, const Opciones& o) {
     if (legs.empty()) throw std::runtime_error("Hace falta Legendarios.json con elementos");
     int n = (int)legs.size();
     bool c1, c2;
     auto k = ordenKahn(n, deps, c1);
     auto d = ordenDFS(n, deps, c2);
-    std::cout << "Elementos: " << n << "  dependencias (requiere_capturados): " << deps.size() << "\n";
+    std::cout << "Elementos: " << n << " legendarios y objetos a recoger que crean " << deps.size() << " dependencias: " << "\n";
     if (c1 || c2) {
         std::cout << "El grafo de dependencias tiene un CICLO: no existe orden topologico (revisar Legendarios.json).\n";
         std::cout << "  Kahn detecta ciclo: " << (c1 ? "si" : "no") << "   DFS detecta ciclo: " << (c2 ? "si" : "no") << "\n";
         return;
     }
-    std::cout << "Es un DAG (sin ciclos).\n";
-    std::cout << "Orden Kahn: "; for (size_t i = 0; i < k.size(); i++) std::cout << (i ? ", " : "") << legs[k[i]].nombre;
-    std::cout << "\n  valido: " << (ordenValido(k, deps) ? "si" : "NO") << "\n";
-    std::cout << "Orden DFS:  "; for (size_t i = 0; i < d.size(); i++) std::cout << (i ? ", " : "") << legs[d[i]].nombre;
-    std::cout << "\n  valido: " << (ordenValido(d, deps) ? "si" : "NO") << "\n";
-    std::cout << "Los dos ordenes " << (k == d ? "coinciden" : "son distintos (los dos son correctos: el orden topologico no es unico)") << ".\n";
+    std::cout << "\n" << "Es un DAG (sin ciclos).\n";
+    std::cout << "\n" << "Orden Kahn: "; for (size_t i = 0; i < k.size(); i++) std::cout << (i ? ", " : "") << nombreMostrar(legs[k[i]]);
+    std::cout << "\n  ¿valido?: " << (ordenValido(k, deps) ? "si" : "NO") << "\n";
+    std::cout << "\n" << "Orden DFS:  "; for (size_t i = 0; i < d.size(); i++) std::cout << (i ? ", " : "") << nombreMostrar(legs[d[i]]);
+    std::cout << "\n  ¿valido?: " << (ordenValido(d, deps) ? "si" : "NO") << "\n";
+    std::cout << "\n" << "Los dos ordenes " << (k == d ? "coinciden" : "son distintos (los dos son correctos ya que el orden topologico no es unico)") << ".\n";
     std::cout << "Tiempo medio (ms): Kahn " << medirMs(o.rep, [&] { bool c; sumidero = sumidero + ordenKahn(n, deps, c).size(); })
               << "  DFS " << medirMs(o.rep, [&] { bool c; sumidero = sumidero + ordenDFS(n, deps, c).size(); }) << "\n";
 }
 
-struct Exacto {
+//Viajante: orden de captura respetando precedencias
+struct Exacto {  // busqueda exhaustiva con poda (diapositivas para TSP)
     const std::vector<std::vector<double>>& D; const std::vector<unsigned>& pred; int m;
     double mejor = INF; std::vector<int> mejorOrden, actual; long long nodos = 0;
     Exacto(const std::vector<std::vector<double>>& d, const std::vector<unsigned>& p, int mm) : D(d), pred(p), m(mm) {}
     void rec(int ult, unsigned vis, double coste) {
         nodos++;
-        if (coste >= mejor) return;
+        if (coste >= mejor) return;                          // poda
         if (vis == (1u << (m + 1)) - 1) { mejor = coste; mejorOrden = actual; return; }
         for (int j = 1; j <= m; j++) {
             if (vis >> j & 1) continue;
-            if (pred[j] & ~vis) continue;
+            if (pred[j] & ~vis) continue;                    // faltan predecesores por capturar
             if (D[ult][j] >= INF) continue;
             actual.push_back(j);
             rec(j, vis | (1u << j), coste + D[ult][j]);
@@ -237,60 +273,143 @@ struct Exacto {
     }
 };
 
-static void modoViajante(const Grafo& g, const Opciones& o, const std::vector<Legendario>& legs, const std::vector<std::pair<int, int>>& deps) {
-    int s = nodoObligatorio(g, o.origen, "--origen");
+// EXTENSION (no está en la teoría pero esq sino no sale bien): programacion dinamica sobre subconjuntos (Held-Karp) que solo
+// visita subconjuntos validos respecto a las precedencias. Estado = (conjunto capturado, ultimo objetivo).
+static bool exactoDP(const std::vector<std::vector<double>>& D, const std::vector<unsigned>& pred, int m,
+                     double& mejor, std::vector<int>& orden, long long& estados) {
+    if (m > 24) return false;
+    using Clave = unsigned long long;                        // (mascara << 5) | ultimo
+    struct Info { double c; Clave padre; };
+    std::vector<std::unordered_map<Clave, Info>> capa(m + 1);
+    capa[0][0] = {0.0, 0};
+    estados = 1;
+    for (int k = 0; k < m; k++) {
+        for (const auto& kv : capa[k]) {
+            unsigned mask = (unsigned)(kv.first >> 5);
+            int ult = (int)(kv.first & 31);
+            for (int j = 1; j <= m; j++) {
+                if (mask >> j & 1) continue;
+                if (pred[j] & ~mask) continue;
+                if (D[ult][j] >= INF) continue;
+                Clave nk = ((Clave)(mask | (1u << j)) << 5) | (Clave)j;
+                double nc = kv.second.c + D[ult][j];
+                auto it = capa[k + 1].find(nk);
+                if (it == capa[k + 1].end()) { capa[k + 1][nk] = {nc, kv.first}; estados++; }
+                else if (nc < it->second.c) it->second = {nc, kv.first};
+            }
+        }
+    }
+    mejor = INF;
+    Clave fin = 0;
+    for (const auto& kv : capa[m]) if (kv.second.c < mejor) { mejor = kv.second.c; fin = kv.first; }
+    if (mejor >= INF) return false;
+    orden.clear();
+    Clave cur = fin;
+    for (int k = m; k >= 1; k--) {
+        orden.push_back((int)(cur & 31));
+        cur = capa[k].at(cur).padre;
+    }
+    std::reverse(orden.begin(), orden.end());
+    return true;
+}
+
+struct Plan {
+    int s = -1, m = 0;
+    std::vector<int> idx;                      // posicion en legs de cada objetivo 1..m
+    std::vector<std::vector<double>> D;        // (m+1)x(m+1); fila/columna 0 = origen
+    std::vector<unsigned> pred;
+    std::vector<std::string> avisos;
+    double msFloyd = 0;
+    bool hayH = false; double costeH = INF, msH = 0; std::vector<int> ordH;
+    bool hayB = false, omitidaB = false; double costeB = INF, msB = 0; long long nodosB = 0; std::vector<int> ordB;
+    bool hayDP = false; double costeDP = INF, msDP = 0; long long estadosDP = 0; std::vector<int> ordDP;
+};
+
+static Plan planificar(const Grafo& g, const Opciones& o, const std::vector<Legendario>& legs, const std::vector<std::pair<int, int>>& deps) {
+    Plan pl;
+    pl.s = nodoObligatorio(g, o.origen, "--origen");
     if (legs.empty()) throw std::runtime_error("Hace falta Legendarios.json con elementos");
     auto t0 = Reloj::now();
     auto F = floyd(g, o.mask);
-    double msFloyd = std::chrono::duration<double, std::milli>(Reloj::now() - t0).count();
-
-    std::vector<int> idx;
+    pl.msFloyd = std::chrono::duration<double, std::milli>(Reloj::now() - t0).count();
     std::vector<int> lugar(legs.size(), -1);
     for (size_t i = 0; i < legs.size(); i++) {
-        if (F[s][legs[i].nodo] >= INF) { std::cout << "Aviso: " << legs[i].nombre << " no es alcanzable (mascara " << o.mask << "), se excluye.\n"; continue; }
-        lugar[i] = (int)idx.size() + 1; idx.push_back((int)i);
+        if (legs[i].bloqueado) { pl.avisos.push_back(legs[i].nombre + ": bloqueado (--estricto), se excluye"); continue; }
+        if (F[pl.s][legs[i].nodo] >= INF) { pl.avisos.push_back(legs[i].nombre + ": no es alcanzable desde el origen, se excluye"); continue; }
+        lugar[i] = (int)pl.idx.size() + 1;
+        pl.idx.push_back((int)i);
     }
-    int m = (int)idx.size();
-    if (m == 0) { std::cout << "Ningun legendario alcanzable.\n"; return; }
-    std::vector<int> nodos = {s};
-    for (int i : idx) nodos.push_back(legs[i].nodo);
-    std::vector<std::vector<double>> D(m + 1, std::vector<double>(m + 1, INF));
-    for (int i = 0; i <= m; i++) for (int j = 0; j <= m; j++) D[i][j] = F[nodos[i]][nodos[j]];
-    std::vector<unsigned> pred(m + 1, 0);
-    for (auto [a, b] : deps) if (lugar[a] > 0 && lugar[b] > 0) pred[lugar[b]] |= 1u << lugar[a];
+    pl.m = (int)pl.idx.size();
+    int m = pl.m;
+    std::vector<int> nodos = {pl.s};
+    for (int i : pl.idx) nodos.push_back(legs[i].nodo);
+    pl.D.assign(m + 1, std::vector<double>(m + 1, INF));
+    for (int i = 0; i <= m; i++) for (int j = 0; j <= m; j++) pl.D[i][j] = F[nodos[i]][nodos[j]];
+    pl.pred.assign(m + 1, 0);
+    for (auto [a, b] : deps) if (lugar[a] > 0 && lugar[b] > 0) pl.pred[lugar[b]] |= 1u << lugar[a];
+    if (m == 0) return pl;
 
-    std::cout << "Origen: " << g.nombre[s] << " (" << g.idNodo[s] << ")  objetivos: " << m << "  (Floyd sobre " << g.n << " nodos: " << msFloyd << " ms)\n";
-    auto nombreObj = [&](int j) { return legs[idx[j - 1]].nombre; };
-    auto imprimir = [&](const std::vector<int>& ord) {
-        std::cout << "    " << g.nombre[s]; for (int j : ord) std::cout << " -> " << nombreObj(j); std::cout << "\n";
-    };
-
+    // Heuristica voraz: ir siempre al objetivo disponible mas cercano
     t0 = Reloj::now();
-    std::vector<int> ordH; unsigned vis = 1; int ult = 0; double costeH = 0; bool fallo = false;
+    unsigned vis = 1; int ult = 0; double c = 0; bool fallo = false;
     for (int paso = 0; paso < m; paso++) {
         int best = -1;
         for (int j = 1; j <= m; j++) {
-            if (vis >> j & 1 || (pred[j] & ~vis) || D[ult][j] >= INF) continue;
-            if (best == -1 || D[ult][j] < D[ult][best]) best = j;
+            if (vis >> j & 1 || (pl.pred[j] & ~vis) || pl.D[ult][j] >= INF) continue;
+            if (best == -1 || pl.D[ult][j] < pl.D[ult][best]) best = j;
         }
         if (best == -1) { fallo = true; break; }
-        costeH += D[ult][best]; ordH.push_back(best); vis |= 1u << best; ult = best;
+        c += pl.D[ult][best]; pl.ordH.push_back(best); vis |= 1u << best; ult = best;
     }
-    double msH = std::chrono::duration<double, std::milli>(Reloj::now() - t0).count();
-    std::cout << "\nHeuristica (objetivo disponible mas cercano):\n";
-    if (fallo) std::cout << "    no completa el recorrido (precedencias/alcanzabilidad)\n";
-    else { std::cout << "    coste " << fmt(costeH) << "  tiempo " << msH << " ms\n"; imprimir(ordH); }
+    pl.msH = std::chrono::duration<double, std::milli>(Reloj::now() - t0).count();
+    pl.hayH = !fallo; pl.costeH = c;
 
-    std::cout << "\nBusqueda exacta:\n";
-    if (m > o.maxExacto) { std::cout << "    omitida: " << m << " objetivos > --max-exacto " << o.maxExacto << "\n"; return; }
-    Exacto ex(D, pred, m);
+    // Busqueda exhaustiva con poda (solo si hay pocos objetivos)
+    if (m <= o.maxExacto) {
+        Exacto ex(pl.D, pl.pred, m);
+        t0 = Reloj::now();
+        ex.rec(0, 1u, 0);
+        pl.msB = std::chrono::duration<double, std::milli>(Reloj::now() - t0).count();
+        pl.hayB = ex.mejor < INF; pl.costeB = ex.mejor; pl.ordB = ex.mejorOrden; pl.nodosB = ex.nodos;
+    } else pl.omitidaB = true;
+
+    // DP sobre subconjuntos
     t0 = Reloj::now();
-    ex.rec(0, 1u, 0);
-    double msE = std::chrono::duration<double, std::milli>(Reloj::now() - t0).count();
-    if (ex.mejor >= INF) { std::cout << "    no existe orden valido\n"; return; }
-    std::cout << "    coste " << fmt(ex.mejor) << "  tiempo " << msE << " ms  nodos explorados " << ex.nodos << "\n";
-    imprimir(ex.mejorOrden);
-    if (!fallo && ex.mejor > 0) std::cout << "\nDiferencia heuristica vs exacto: " << std::fixed << std::setprecision(1) << (costeH - ex.mejor) / ex.mejor * 100 << " %\n";
+    pl.hayDP = exactoDP(pl.D, pl.pred, m, pl.costeDP, pl.ordDP, pl.estadosDP);
+    pl.msDP = std::chrono::duration<double, std::milli>(Reloj::now() - t0).count();
+    return pl;
+}
+
+static std::string nombreObj(const Plan& pl, const std::vector<Legendario>& legs, int j) { return nombreMostrar(legs[pl.idx[j - 1]]); }
+
+static void modoViajante(const Grafo& g, const Opciones& o, const std::vector<Legendario>& legs, const std::vector<std::pair<int, int>>& deps) {
+    Plan pl = planificar(g, o, legs, deps);
+    for (const auto& a : pl.avisos) std::cout << "Aviso: " << a << "\n";
+    if (pl.m == 0) { std::cout << "Ningun objetivo alcanzable.\n"; return; }
+    auto imprimir = [&](const std::vector<int>& ord) {
+        std::cout << "    " << g.nombre[pl.s];
+        for (int j : ord) std::cout << " -> " << nombreObj(pl, legs, j);
+        std::cout << "\n";
+    };
+    std::cout << "Origen: " << etiqueta(g, pl.s) << "  objetivos: " << pl.m << " legendarios y objetos a recoger  (Floyd sobre " << g.n << " nodos: " << pl.msFloyd << " ms)\n";
+    std::cout << "\nHeuristica (objetivo disponible mas cercano):\n";
+    if (!pl.hayH) std::cout << "    no completa el recorrido (precedencias/alcanzabilidad)\n";
+    else { std::cout << "    coste " << fmt(pl.costeH) << "  tiempo " << pl.msH << " ms\n"; imprimir(pl.ordH); }
+
+    std::cout << "\nBusqueda exhaustiva con poda:\n";
+    if (pl.omitidaB) std::cout << "    omitida: " << pl.m << " objetivos > --max-exacto " << o.maxExacto << "\n";
+    else if (!pl.hayB) std::cout << "    no existe orden valido\n";
+    else { std::cout << "    coste " << fmt(pl.costeB) << "  tiempo " << pl.msB << " ms  nodos explorados " << pl.nodosB << "\n"; imprimir(pl.ordB); }
+
+    std::cout << "\nProgramacion dinamica sobre subconjuntos:\n";
+    if (!pl.hayDP) std::cout << "    no disponible (mas de 24 objetivos o sin orden valido)\n";
+    else { std::cout << "    coste " << fmt(pl.costeDP) << "  tiempo " << pl.msDP << " ms  estados " << pl.estadosDP << "\n"; imprimir(pl.ordDP); }
+
+    if (pl.hayDP && pl.hayB) std::cout << "\nPoda y DP dan el mismo coste: " << (std::abs(pl.costeB - pl.costeDP) < 1e-9 ? "si" : "NO (revisar)") << "\n";
+    if (pl.hayDP && pl.hayH && pl.costeDP > 0)
+        std::cout << "\nHeuristica frente al optimo: " << std::fixed << std::setprecision(1) << (pl.costeH - pl.costeDP) / pl.costeDP * 100 << " % de mas\n";
+    else if (pl.hayB && pl.hayH && pl.costeB > 0)
+        std::cout << "\nHeuristica frente al optimo: " << std::fixed << std::setprecision(1) << (pl.costeH - pl.costeB) / pl.costeB * 100 << " % de mas\n";
 }
 
 int main(int argc, char** argv) {
@@ -303,6 +422,7 @@ int main(int argc, char** argv) {
             if (a == "--datos") o.datos = val();
             else if (a == "--origen") o.origen = val();
             else if (a == "--destino") o.destino = val();
+            else if (a == "--estricto") o.estricto = true;
             else if (a == "--mask") { o.mask = (unsigned)std::stoul(val()); o.maskDada = true; }
             else if (a == "--rep") o.rep = std::max(1, std::stoi(val()));
             else if (a == "--max-exacto") o.maxExacto = std::stoi(val());
@@ -310,10 +430,12 @@ int main(int argc, char** argv) {
         }
         Grafo g = cargarGrafo(o.datos);
         auto legs = cargarLegendarios(o.datos, g);
-        auto deps = cargarDependencias(o.datos, legs);
-        if (o.modo == "resumen") modoResumen(g, o, legs);
+        InfoRequisitos info = prepararRequisitos(g, legs, o.estricto);
+        auto deps = cargarDependencias(legs);
+        if (o.modo == "resumen") modoResumen(g, o, legs, info);
         else if (o.modo == "caminos") modoCaminos(g, o);
         else if (o.modo == "componentes") modoComponentes(g, o);
+        else if (o.modo == "fuertes") modoFuertes(g, o);
         else if (o.modo == "criticos") modoCriticos(g, o);
         else if (o.modo == "estados") modoEstados(g, o, legs);
         else if (o.modo == "orden") modoOrden(legs, deps, o);
