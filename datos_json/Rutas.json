@@ -65,7 +65,7 @@
   { "id": "ciudad_algaria", "nombre": "Ciudad Algaria", "tipo": "ciudad" },
   { "id": "caverna_ignis", "nombre": "Caverna Ignis", "tipo": "mazmorra" },
   { "id": "grieta_dimensional", "nombre": "Grieta Dimensional", "tipo": "mazmorra" },
-  { "id": "isla_sur", "nombre": "Isla del Sur", "tipo": "mazmorra" },
+  { "id": "paraje_utravuelo", "nombre": "Paraje de Ultravuelo", "tipo": "mazmorra" },
   { "id": "cueva_loza", "nombre": "Cueva Loza", "tipo": "mazmorra" },
   { "id": "cueva_sima", "nombre": "Cueva Sima", "tipo": "mazmorra" }
 ]
