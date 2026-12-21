@@ -46,6 +46,7 @@
   { "id": "cascadas_meteoro", "nombre": "Cascadas Meteoro", "tipo": "mazmorra" },
   { "id": "monte_cenizo", "nombre": "Monte Cenizo", "tipo": "mazmorra" },
   { "id": "desfiladero", "nombre": "Desfiladero", "tipo": "ruta" },
+  { "id": "ciudad_lavacalda", "nombre": "Ciudad Lavacalda", "tipo": "ciudad" },
   { "id": "ruta_124", "nombre": "Ruta 124", "tipo": "ruta" },
   { "id": "arrecopolis", "nombre": "Arrecípolis", "tipo": "ciudad" },
   { "id": "cueva_ancestral", "nombre": "Cueva Ancestral", "tipo": "mazmorra" },
