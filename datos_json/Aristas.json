@@ -26,37 +26,37 @@
  {
   "origen": "ruta_102",
   "destino": "ciudad_petalia",
-  "peso": 1,
+  "peso": 3,
   "bidireccional": true
  },
  {
   "origen": "ciudad_petalia",
   "destino": "ruta_104",
-  "peso": 1,
+  "peso": 2,
   "bidireccional": true
  },
  {
   "origen": "ruta_104",
   "destino": "bosque_petalia",
-  "peso": 1,
+  "peso": 2,
   "bidireccional": true
  },
  {
   "origen": "bosque_petalia",
   "destino": "ruta_104",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
   "origen": "ruta_104",
   "destino": "ciudad_ferrica",
-  "peso": 1,
+  "peso": 2,
   "bidireccional": true
  },
  {
   "origen": "ciudad_ferrica",
   "destino": "ruta_115",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
@@ -68,85 +68,85 @@
  {
   "origen": "ruta_116",
   "destino": "tunel_ferrocarbon",
-  "peso": 1,
+  "peso": 2,
   "bidireccional": true
  },
  {
   "origen": "ruta_104",
   "destino": "ruta_105",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_105",
   "destino": "cueva_insular",
-  "peso": 1,
+  "peso": 8,
   "bidireccional": true
  },
  {
   "origen": "ruta_105",
   "destino": "pueblo_azuliza",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "pueblo_azuliza",
   "destino": "cueva_granito",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
   "origen": "pueblo_azuliza",
   "destino": "ruta_106",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
   "origen": "ruta_106",
   "destino": "ruta_107",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_107",
   "destino": "ruta_108",
-  "peso": 1,
+  "peso": 6,
   "bidireccional": true
  },
  {
   "origen": "ruta_108",
   "destino": "malvamar",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_108",
   "destino": "ruta_109",
-  "peso": 1,
+  "peso": 6,
   "bidireccional": true
  },
  {
   "origen": "ruta_109",
   "destino": "ciudad_portual",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ciudad_portual",
   "destino": "ruta_110",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
   "origen": "ruta_110",
   "destino": "ciudad_malvalona",
-  "peso": 1,
+  "peso": 3,
   "bidireccional": true
  },
  {
   "origen": "ciudad_malvalona",
   "destino": "ruta_117",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
@@ -164,43 +164,37 @@
  {
   "origen": "ciudad_malvalona",
   "destino": "ruta_118",
-  "peso": 1,
-  "bidireccional": true
- },
- {
-  "origen": "ruta_118",
-  "destino": "ruta_115",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_118",
   "destino": "ruta_119",
-  "peso": 1,
+  "peso": 2,
   "bidireccional": true
  },
  {
   "origen": "ruta_119",
   "destino": "ciudad_arborada",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
   "origen": "ciudad_arborada",
   "destino": "ruta_120",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
   "origen": "ruta_120",
   "destino": "tumba_antigua",
-  "peso": 1,
+  "peso": 3,
   "bidireccional": true
  },
  {
   "origen": "ruta_120",
   "destino": "ruta_121",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
@@ -212,54 +206,60 @@
  {
   "origen": "ruta_121",
   "destino": "ruta_122",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_122",
   "destino": "monte_pirico",
-  "peso": 1,
+  "peso": 7,
   "bidireccional": true
  },
  {
   "origen": "ruta_122",
   "destino": "ruta_123",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": false
  },
  {
   "origen": "ruta_121",
   "destino": "ciudad_calagua",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ciudad_malvalona",
   "destino": "ruta_111",
-  "peso": 1,
+  "peso": 2,
   "bidireccional": true
  },
  {
   "origen": "ruta_111",
   "destino": "ruinas_desierto",
+  "peso": 3,
+  "bidireccional": true
+ },
+ {
+  "origen": "ruta_111",
+  "destino": "ruta_113",
   "peso": 1,
   "bidireccional": true
  },
  {
   "origen": "ruta_111",
   "destino": "ruta_112",
-  "peso": 1,
+  "peso": 3,
   "bidireccional": true
  },
  {
   "origen": "ruta_112",
   "destino": "sendero_igneo",
-  "peso": 1,
+  "peso": 2,
   "bidireccional": true
  },
  {
   "origen": "sendero_igneo",
-  "destino": "ruta_113",
+  "destino": "ruta_111",
   "peso": 1,
   "bidireccional": true
  },
@@ -278,13 +278,19 @@
  {
   "origen": "ruta_114",
   "destino": "cascadas_meteoro",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
   "origen": "ruta_112",
   "destino": "monte_cenizo",
   "peso": 1,
+  "bidireccional": true
+ },
+ {
+  "origen": "desfiladero",
+  "destino": "pueblo_lavacalda",
+  "peso": 4,
   "bidireccional": true
  },
  {
@@ -302,133 +308,133 @@
  {
   "origen": "ciudad_calagua",
   "destino": "ruta_124",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
   "origen": "ruta_124",
   "destino": "arrecopolis",
-  "peso": 1,
+  "peso": 6,
   "bidireccional": true
  },
  {
   "origen": "arrecopolis",
   "destino": "cueva_ancestral",
-  "peso": 1,
+  "peso": 6,
   "bidireccional": true
  },
  {
   "origen": "ruta_124",
   "destino": "ruta_125",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_125",
   "destino": "cueva_costa",
-  "peso": 1,
+  "peso": 6,
   "bidireccional": true
  },
  {
   "origen": "ruta_125",
   "destino": "ciudad_algaria",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ciudad_algaria",
   "destino": "ruta_126",
-  "peso": 1,
+  "peso": 4,
   "bidireccional": true
  },
  {
   "origen": "ruta_126",
   "destino": "ruta_127",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_127",
   "destino": "ruta_128",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_128",
   "destino": "ruta_129",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_129",
   "destino": "ruta_130",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_130",
   "destino": "ruta_131",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_131",
   "destino": "pilar_celeste",
-  "peso": 1,
+  "peso": 6,
   "bidireccional": true
  },
  {
   "origen": "ruta_131",
   "destino": "ruta_132",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_132",
   "destino": "ruta_133",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ruta_133",
   "destino": "ruta_134",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ciudad_algaria",
   "destino": "caverna_ignis",
-  "peso": 1,
+  "peso": 7,
   "bidireccional": true
  },
  {
   "origen": "ciudad_algaria",
   "destino": "grieta_dimensional",
-  "peso": 1,
+  "peso": 7,
   "bidireccional": true
  },
  {
   "origen": "ciudad_algaria",
   "destino": "paraje_ultravuelo",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ciudad_algaria",
   "destino": "cueva_loza",
-  "peso": 1,
+  "peso": 5,
   "bidireccional": true
  },
  {
   "origen": "ciudad_algaria",
   "destino": "cueva_sima",
-  "peso": 1,
+  "peso": 6,
   "bidireccional": true
  },
  {
   "origen": "ruta_123",
   "destino": "ruta_118",
-  "peso": 1,
+  "peso": 2,
   "bidireccional": false
  }
 ]
