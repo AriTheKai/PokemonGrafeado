@@ -15,13 +15,13 @@ make
 Se puede hacer de dos maneras:  
 **g++**
 ```
-g++ -std=c++17 -O2 -Wall -Wextra -o grafos.exe src_cpp/main.cpp 
-.\grafos.exe resumen --datos datos_json
+g++ -std=c++17 -O2 -Wall -Wextra -o grafos.exe src_cpp/main.cpp
+powershell -ExecutionPolicy Bypass -File .\ejecutar_todo.ps1
 ```
 **Visual Studio**
 ```
 cl /std:c++17 /O2 /EHsc /Fe:grafos.exe src_cpp\main.cpp
-.\grafos.exe resumen --datos datos_json
+powershell -ExecutionPolicy Bypass -File .\ejecutar_todo.ps1
 ```
 ## Datasets 
 Se encuentran en la carpeta _datos_json/_ y son 4 ficheros.
