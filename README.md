@@ -3,34 +3,48 @@ Trabajo Final de Grafos para la asignatura de AED1 de la Universidad de Murcia# 
 Trabajo Final de Grafos para la asignatura de AED1 de la Universidad de Murcia.
 ## Especificaciones
 Núcleo en **C++ 17**, por lo que no tiene librerías.
+
 ## Compilar y Ejecutar
+### Linux
 ``` 
 make
 ./ejecutar_todo.sh #Ejecuta TODOS los experimentos y los guarda como .txt en resultados/
 ./grafos [opción]
 ```
+### Windows
+Se puede hacer de dos maneras:  
+**g++**
+```
+g++ -std=c++17 -O2 -Wall -Wextra -o grafos.exe src_cpp/main.cpp 
+.\grafos.exe resumen --datos datos_json
+```
+**Visual Studio**
+```
+cl /std:c++17 /O2 /EHsc /Fe:grafos.exe src_cpp\main.cpp
+.\grafos.exe resumen --datos datos_json
+```
 ## Datasets 
 Se encuentran en la carpeta _datos_json/_ y son 4 ficheros.
 
 ### Rutas.json
-Estructura: id, nombre, tipo.
-Contiene los nodos del grafo y representan las rutas, ciudades y lugares de Hoenn.
+Estructura: id, nombre, tipo.  
+Contiene los nodos del grafo y representan las rutas, ciudades y lugares de Hoenn.  
 
 ### Aristas.json
-Estructura: origen, destino, peso, bidireccional, requisito.
-Describe las aristas existentes del grafo, donde:
+Estructura: origen, destino, peso, bidireccional, requisito.  
+Describe las aristas existentes del grafo, donde:  
 - Origen y Destino son nodos.
 - Peso > 0
 - Bidireccional = false -> Tiene un solo sentido.
 - Requisito es opcional.
   
 ### Apariciones.json
-Estrucutra: id, tipo, ruta
+Estrucutra: id, tipo, ruta  
 Describe los pokemons que aparecen en cada nodo.
 
 ### Legendarios.json
-Estructura: nombre, nodo, requiere_capturados, requiere_en_equipo, condicion_equipo, via_intercambio.
-Da la información de cada legendario a capturar, donde:
+Estructura: nombre, nodo, requiere_capturados, requiere_en_equipo, condicion_equipo, via_intercambio.  
+Da la información de cada legendario a capturar, donde:  
 - Requiere_en_equipo te da la lista (si la hay) de qué pokemon debes llevar en el equipo para que aparezca ese legendario.
 - Condicion_equipo te indica (si hiciera falta) a qué nivel debes llevar a al menos un miembro de tu equipo.
 - via_interambio te indica qué pokemon sólo se pueden conseguir mediante intercambio (no son de Zafiro Alfa).
@@ -47,7 +61,7 @@ Da la información de cada legendario a capturar, donde:
 Te dice el tamaño, tipos, componenetes y requisitos detectados.
 
 ### Caminos
-REQUIERE _--origen X_, OPCIONAL _--destino Y_
+REQUIERE _--origen X_, OPCIONAL _--destino Y_  
 Muestra los saltos y costes mínimos utilizando los algoritmos BFS y Dijkstra.
 
 ### Componentes
@@ -60,14 +74,14 @@ Muestra las componentes fuertemente conexas **con sentidos** basándose en dos B
 Muestra los puntos de articulación, es decir, el grafo sin sentidos y se basa en el algoritmo de Tarjan.
 
 ### Estados
-REQUIERE _--origen X_
+REQUIERE _--origen X_  
 Muestra el coste real a cada legendario con _requiere_en_equipo_ basándose en Dijkstra sobre (nodo, pokemon).
 
 ### Orden
 Orden de captura válido y ciclos según Kahn y DFS.
 
 ### Viajante
-REQUIERE _--origen X_
+REQUIERE _--origen X_  
 Muestra el orden de captura más corto, la heurśtica, poda y DP basándose en FLOYD, búsqueda exhaustiva con poda y programación dinámica.
 
 ### Otras Opciones
